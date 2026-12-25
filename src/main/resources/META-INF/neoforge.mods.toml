@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[4,5)"
+license = "AGPL-3.0-only"
+issueTrackerURL = "https://github.com/arthasxkyang/seedsnacks/issues"
+
+[[mods]]
+modId = "seedsnacks"
+version = "0.2.0"
+displayName = "籽趣小食"
+displayURL = "https://github.com/arthasxkyang/seedsnacks"
+description = '''用营火烤瓜子，用背包拌炒货。试试四种口味的爆米花、米花糖和蜂蜜瓜子酥，出远门前再带上一包旅行零食。'''
+
+[[dependencies.seedsnacks]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.seedsnacks]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.264,21.2)"
+ordering = "NONE"
+side = "BOTH"

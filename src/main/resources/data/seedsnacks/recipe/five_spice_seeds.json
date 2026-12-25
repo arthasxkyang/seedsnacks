@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "seedsnacks:spices"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "seedsnacks:roasted_seeds"
+    },
+    {
+      "tag": "seedsnacks:spices"
+    }
+  ],
+  "result": {
+    "id": "seedsnacks:five_spice_seeds",
+    "count": 1
+  }
+}
