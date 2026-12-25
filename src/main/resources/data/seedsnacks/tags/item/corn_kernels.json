@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "farm_and_charm:kernels",
+      "required": false
+    },
+    {
+      "id": "#c:seeds/corn",
+      "required": false
+    }
+  ]
+}

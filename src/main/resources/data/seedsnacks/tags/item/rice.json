@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "#c:crops/rice",
+      "required": false
+    },
+    {
+      "id": "farmersdelight:rice",
+      "required": false
+    },
+    {
+      "id": "kaleidoscope_cookery:rice",
+      "required": false
+    }
+  ]
+}

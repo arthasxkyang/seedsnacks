@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "seedsnacks:toasted_wheat"
+    },
+    {
+      "item": "seedsnacks:roasted_pumpkin_seeds"
+    },
+    {
+      "item": "seedsnacks:roasted_melon_seeds"
+    }
+  ],
+  "result": {
+    "id": "seedsnacks:trail_mix",
+    "count": 1
+  }
+}
