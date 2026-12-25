@@ -17,6 +17,7 @@ DIST = ROOT / "dist"
 NEO = Path("libraries/net/neoforged/neoforge/21.1.264")
 ARGS = NEO / "win_args.txt"
 GAME = "libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar"
+LICENSE = ROOT / "LICENSE"
 
 
 def compile_mod(server, stage, source):
@@ -35,6 +36,7 @@ def compile_mod(server, stage, source):
     jar = stage / "{modId}-{version}.jar".format(**info)
     with ZipFile(jar, "x") as archive:
         archive.writestr(ZipInfo("META-INF/MANIFEST.MF"), b"Manifest-Version: 1.0\r\nFMLModType: MOD\r\n\r\n")
+        archive.writestr(ZipInfo("META-INF/LICENSE"), LICENSE.read_bytes(), compress_type=ZIP_DEFLATED)
         for folder in (classes, res):
             for path in sorted(folder.rglob("*")):
                 if path.is_file():
@@ -50,6 +52,9 @@ def check_jar(jar):
             raise ValueError("模组入口或 JAR 校验失败")
         if any("probe" in name.lower() for name in names):
             raise ValueError("测试代码不得进入正式 JAR")
+        metadata = tomllib.loads(archive.read("META-INF/neoforge.mods.toml").decode("utf8"))
+        if metadata["license"] != "AGPL-3.0-only" or archive.read("META-INF/LICENSE") != LICENSE.read_bytes():
+            raise ValueError("模组许可声明或许可证全文与项目不符")
         data = {name: json.loads(archive.read(name)) for name in names if name.endswith((".json", ".mcmeta"))}
         recipes = {Path(n).stem: d for n, d in data.items() if n.startswith("data/seedsnacks/recipe/")}
         foods = {d["result"]["id"].split(":")[1] for d in recipes.values()}
