@@ -4,9 +4,9 @@ license = "All Rights Reserved"
 
 [[mods]]
 modId = "seedsnacks"
-version = "0.1.0"
+version = "0.2.0"
 displayName = "籽趣小食"
-description = '''把种子烤成瓜子和麦香脆粒，拌成什锦炒货，或用蜂蜜做瓜子酥。配合沉浸农艺的玉米粒还能做两种爆米花。'''
+description = '''用营火烤瓜子，用背包拌炒货。试试四种口味的爆米花、米花糖和蜂蜜瓜子酥，出远门前再带上一包旅行零食。'''
 
 [[dependencies.seedsnacks]]
 modId = "minecraft"

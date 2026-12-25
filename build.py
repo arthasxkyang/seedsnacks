@@ -53,12 +53,15 @@ def check_jar(jar):
         data = {name: json.loads(archive.read(name)) for name in names if name.endswith((".json", ".mcmeta"))}
         recipes = {Path(n).stem: d for n, d in data.items() if n.startswith("data/seedsnacks/recipe/")}
         foods = {d["result"]["id"].split(":")[1] for d in recipes.values()}
-        if len(recipes) != 15 or len(foods) != 7:
+        if len(recipes) != 21 or len(foods) != 13:
             raise ValueError("配方或食物数量不符")
-        for key in recipes:
+        for key, recipe in recipes.items():
             unlock = data[f"data/seedsnacks/advancement/recipes/food/{key}.json"]
-            if unlock["rewards"]["recipes"] != ["seedsnacks:" + key]:
-                raise ValueError(key)
+            if (unlock["rewards"]["recipes"] != ["seedsnacks:" + key]
+                    or unlock.get("neoforge:conditions") != recipe.get("neoforge:conditions")):
+                raise ValueError(f"解锁条件或奖励与配方不符：{key}")
+            if len(recipe.get("ingredients", [])) > 4:
+                raise ValueError(f"无法在背包中合成：{key}")
         for lang in ("zh_cn", "en_us"):
             if set(data[f"assets/seedsnacks/lang/{lang}.json"]) != {"item.seedsnacks." + k for k in foods}:
                 raise ValueError(lang)

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "seedsnacks:trail_mix"
+    },
+    {
+      "item": "seedsnacks:honey_seed_brittle"
+    },
+    {
+      "tag": "seedsnacks:travel_seeds"
+    }
+  ],
+  "result": {
+    "id": "seedsnacks:travel_snack_pack",
+    "count": 1
+  }
+}

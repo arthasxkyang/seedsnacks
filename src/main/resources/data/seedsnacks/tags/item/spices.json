@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "#c:crops/chilipepper",
+      "required": false
+    },
+    {
+      "id": "#c:spices",
+      "required": false
+    }
+  ]
+}

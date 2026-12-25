@@ -2,9 +2,6 @@
   "values": [
     "seedsnacks:roasted_pumpkin_seeds",
     "seedsnacks:roasted_melon_seeds",
-    {
-      "id": "spawn:roasted_sunflower_seeds",
-      "required": false
-    }
+    "#seedsnacks:roasted_sunflower_seeds"
   ]
 }
