@@ -10,6 +10,6 @@ displayName = "籽趣小食专服测试"
 [[dependencies.seedsnacksprobe]]
 modId = "seedsnacks"
 type = "required"
-versionRange = "[0.3.0,)"
+versionRange = "[0.3.1,)"
 ordering = "AFTER"
 side = "SERVER"

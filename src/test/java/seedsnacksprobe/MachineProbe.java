@@ -26,6 +26,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 /** 通过注册表、放置的方块、菜单和实际的服务端 ticker 检查制作全程。 */
 final class MachineProbe {
     private static final ResourceLocation ID = ResourceLocation.parse("seedsnacks:popcorn_machine");
+    private static final int COOK_TICKS = 160;
     private static final String[] FLAVORS = {"popcorn", "butter_popcorn", "honey_popcorn", "honey_butter_popcorn",
             "caramel_popcorn", "caramel_butter_popcorn", "honey_caramel_popcorn", "deluxe_popcorn"};
     private final ServerLevel level;
@@ -50,6 +51,7 @@ final class MachineProbe {
             Item corn = kernels.iterator().next();
             probe.flavors(corn, butter);
             probe.waitAndReload(corn);
+            probe.legacyBatch(corn);
             probe.fuelAndDrops(corn);
         }
         System.out.println("SEEDSNACKS_MACHINE_OK flavors=" + (kernels.isEmpty() ? 0 : butter.isEmpty() ? 4 : 8)
@@ -103,12 +105,16 @@ final class MachineProbe {
 
     private void reload() {
         var saved = save();
+        restore(saved);
+        check(saved.equals(save()), "重新加载后 NBT 变化");
+    }
+
+    private void restore(CompoundTag saved) {
         var restored = BlockEntity.loadStatic(pos, level.getBlockState(pos), saved, level.registryAccess());
         check(restored != null, "NBT 反序列化失败");
         level.removeBlockEntity(pos);
         level.setBlockEntity(restored);
         open();
-        check(saved.equals(save()), "重新加载后 NBT 变化");
     }
 
     private void state(int progress, int mask, boolean lit) {
@@ -163,7 +169,7 @@ final class MachineProbe {
         shiftIn(0, corn, 15);
         shiftIn(1, Items.PAPER, 8);
         shiftIn(5, Items.COAL, 1);
-        tick(100);
+        tick(COOK_TICKS);
         state(0, -1, false);
         check(slots.getItem(0).getCount() == 15 && slots.getItem(5).is(Items.COAL), "不足 16 粒仍开锅");
         int batches = 0;
@@ -182,9 +188,10 @@ final class MachineProbe {
             if ((mask & 4) != 0) {
                 shiftIn(4, Items.SUGAR, 1);
             }
-            tick(99);
-            state(99, mask, true);
-            check(slots.getItem(6 + mask).isEmpty() && slots.getItem(1).getCount() == 8 - batches, "提前装袋");
+            tick(COOK_TICKS - 1);
+            state(COOK_TICKS - 1, mask, true);
+            check(slots.getItem(0).isEmpty() && slots.getItem(6 + mask).isEmpty()
+                    && slots.getItem(1).getCount() == 8 - batches, "玉米消耗异常或提前装袋，口味 " + mask);
             tick(1);
             state(0, -1, false);
             batches++;
@@ -195,7 +202,7 @@ final class MachineProbe {
         }
         check(drops(Items.GLASS_BOTTLE) == bottles + batches / 2, "蜂蜜瓶返还数量异常");
         check(save().getInt("FuelLeft") == new ItemStack(Items.COAL).getBurnTime(RecipeType.SMELTING)
-                - batches * 100, "煤炭燃烧时长异常");
+                - batches * COOK_TICKS, "煤炭燃烧时长异常");
         menu.clicked(10, 0, ClickType.QUICK_MOVE, player);
         check(player.getInventory().countItem(flavor(4)) == 1 && slots.getItem(10).isEmpty()
                 && slots.getItem(6).is(flavor(0)) && slots.getItem(12).is(flavor(6)), "指定口味无法独立取出");
@@ -230,8 +237,8 @@ final class MachineProbe {
         tick(5);
         state(45, 6, true);
         reload();
-        tick(55);
-        state(100, 6, false);
+        tick(COOK_TICKS - 45);
+        state(COOK_TICKS, 6, false);
         reload();
         heat = save().getInt("FuelLeft");
         tick(120);
@@ -246,6 +253,36 @@ final class MachineProbe {
         remove();
     }
 
+    private void legacyBatch(Item corn) {
+        place();
+        shiftIn(0, corn, 16);
+        shiftIn(4, Items.SUGAR, 1);
+        shiftIn(5, Items.STICK, 1);
+        // 0.3.0 用尽一根木棍后恰好完成一锅，旧存档没有总时长字段。
+        tick(101);
+        state(100, 4, false);
+        var legacy = save();
+        check(legacy.getInt("CookTicks") == COOK_TICKS && legacy.getInt("Progress") == 100
+                && legacy.getInt("FuelLeft") == 0 && slots.getItem(5).isEmpty(), "旧版待装袋存档准备失败");
+        legacy.remove("CookTicks");
+        var halfway = legacy.copy();
+        halfway.putInt("Progress", 50);
+        restore(halfway);
+        state(COOK_TICKS / 2, 4, false);
+        reload();
+        restore(legacy);
+        state(COOK_TICKS, 4, false);
+        check(save().getInt("CookTicks") == COOK_TICKS && save().getInt("Progress") == COOK_TICKS,
+                "旧版已完成的锅未迁移到 160/160");
+        reload();
+        shiftIn(1, Items.PAPER, 1);
+        tick(1);
+        state(0, -1, false);
+        check(slots.getItem(10).is(flavor(4)) && slots.getItem(10).getCount() == 1
+                && slots.getItem(1).isEmpty() && save().getInt("FuelLeft") == 0, "旧版待装袋的锅补纸后未立即出货");
+        remove();
+    }
+
     private void fuelAndDrops(Item corn) {
         place();
         int buckets = drops(Items.BUCKET);
@@ -256,11 +293,16 @@ final class MachineProbe {
         shiftIn(1, Items.PAPER, 3);
         shiftIn(5, Items.OAK_SLAB, 1);
         int burn = new ItemStack(Items.OAK_SLAB).getBurnTime(RecipeType.SMELTING);
-        check(burn > 100 && burn < 200, "橡木台阶燃烧时间不在预期范围 " + burn);
+        check(burn > 0 && burn < COOK_TICKS, "橡木台阶燃烧时间不在预期范围 " + burn);
         tick(burn + 1);
-        state(burn - 100, 0, false);
+        state(burn, 0, false);
+        check(slots.getItem(0).getCount() == 32 && slots.getItem(1).getCount() == 3
+                && slots.getItem(6).isEmpty() && save().getInt("FuelLeft") == 0, "台阶耗尽时提前装袋或原料扣减异常");
         shiftIn(5, Items.LAVA_BUCKET, 1);
-        tick(200 - burn);
+        tick(COOK_TICKS - burn);
+        check(slots.getItem(6).is(flavor(0)) && slots.getItem(6).getCount() == 1
+                && slots.getItem(1).getCount() == 2, "续火后未按剩余时间完成第一锅");
+        tick(COOK_TICKS);
         check(slots.getItem(6).getCount() == 2 && drops(Items.BUCKET) == buckets + 1,
                 "中途断火后未恢复或未返还桶");
         shiftIn(3, Items.HONEY_BOTTLE, 1);
