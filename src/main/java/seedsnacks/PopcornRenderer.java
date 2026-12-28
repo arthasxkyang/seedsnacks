@@ -47,12 +47,12 @@ final class PopcornRenderer implements BlockEntityRenderer<PopcornMachineBlockEn
         }
         float ticks = machine.renderProgress(partial);
         VertexConsumer out = buffers.getBuffer(LAYER);
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < PopcornMachineBlockEntity.KERNELS_PER_BATCH; i++) {
             // 步长与 16 互质，避免按行整齐地爆开。最后四粒落在第一层的间隙上方。
             int seed = (i * 7 + 5) % 16;
             float x = 4.55F + 2.30F * (seed % 4);
             float z = 4.55F + 2.30F * (seed / 4);
-            float age = ticks - (17 + 4.25F * i);
+            float age = ticks - PopcornMachineBlockEntity.popTick(i);
             float flight = Mth.clamp(age / (13 + i % 4), 0, 1);
             float arc = 4 * flight * (1 - flight);
             float popped = Mth.clamp(age / 2, 0, 1);

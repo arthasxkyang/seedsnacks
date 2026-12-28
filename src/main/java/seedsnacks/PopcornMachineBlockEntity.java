@@ -30,7 +30,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity implements WorldlyContainer {
     public static final int KERNELS_PER_BATCH = 16;
-    public static final int COOK_TICKS = 100;
+    public static final int COOK_TICKS = 8 * 20;
+    private static final int LEGACY_COOK_TICKS = 100;
     static final int CORN = 0, PAPER = 1, BUTTER = 2, HONEY = 3, SUGAR = 4, FUEL = 5;
     static final int OUTPUT = 6, SIZE = OUTPUT + 8;
     private static final int[] INPUTS = {CORN, PAPER, BUTTER, HONEY, SUGAR, FUEL};
@@ -54,6 +55,12 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
 
     public int progress() {
         return progress;
+    }
+
+    // 头尾各留出八分之一锅的时间预热和落回托盘，画面和声音共用爆开时刻。
+    static int popTick(int kernel) {
+        int margin = COOK_TICKS / 8;
+        return margin + (COOK_TICKS - 2 * margin) * kernel / (KERNELS_PER_BATCH - 1);
     }
 
     public int batchMask() {
@@ -148,7 +155,8 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
         }
         mask = next;
         progress++;
-        if (progress == 25 || progress == 41 || progress == 54 || progress == 65 || progress == 81) {
+        if (progress == popTick(0) || progress == popTick(4) || progress == popTick(8)
+                || progress == popTick(12) || progress == popTick(KERNELS_PER_BATCH - 1)) {
             level.playSound(null, worldPosition, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.BLOCKS,
                     0.35F, 1.1F + level.random.nextFloat() * 0.6F);
         }
@@ -220,6 +228,7 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
         ContainerHelper.saveAllItems(tag, items, registries);
         tag.put("Pot", ContainerHelper.saveAllItems(new CompoundTag(), pot, registries));
         tag.putInt("Progress", progress);
+        tag.putInt("CookTicks", COOK_TICKS);
         tag.putInt("FuelLeft", fuelLeft);
         tag.putInt("FuelDuration", fuelDuration);
     }
@@ -231,7 +240,10 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
         ContainerHelper.loadAllItems(tag, items, registries);
         ContainerHelper.loadAllItems(tag.getCompound("Pot"), pot, registries);
         if (pot.getFirst().getCount() == KERNELS_PER_BATCH) {
-            progress = Math.clamp(tag.getInt("Progress"), 0, COOK_TICKS);
+            // 0.3.0 未保存总时长，按原比例恢复，已爆好的玉米只需补纸。
+            int total = tag.contains("CookTicks") ? Math.max(1, tag.getInt("CookTicks")) : LEGACY_COOK_TICKS;
+            int elapsed = Math.clamp(tag.getInt("Progress"), 0, total);
+            progress = (int) ((long) elapsed * COOK_TICKS / total);
             mask = 0;
             for (int i = 1; i < pot.size(); i++) {
                 if (!pot.get(i).isEmpty()) {

@@ -5,7 +5,7 @@ issueTrackerURL = "https://github.com/arthasxkyang/seedsnacks/issues"
 
 [[mods]]
 modId = "seedsnacks"
-version = "0.3.0"
+version = "0.3.1"
 displayName = "籽趣小食"
 displayURL = "https://github.com/arthasxkyang/seedsnacks"
 description = '''用爆米花机把玉米粒爆成一袋热腾腾的爆米花，随心搭配黄油、蜂蜜和糖。还有烤瓜子、米花糖和旅行零食包等小吃。'''
