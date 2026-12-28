@@ -1,0 +1,7 @@
+{
+  "parent": "seedsnacks:block/popcorn_machine",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "machine": "seedsnacks:block/popcorn_machine_on"
+  }
+}

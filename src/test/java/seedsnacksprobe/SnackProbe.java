@@ -135,6 +135,11 @@ public final class SnackProbe {
         Item melon = eat(player, "roasted_melon_seeds", 1, 16);
         Item wheat = eat(player, "toasted_wheat", 1, 16);
         Item popcorn = eat(player, "popcorn", 2, 16);
+        eat(player, "honey_popcorn", 3, 16);
+        eat(player, "honey_butter_popcorn", 4, 16);
+        eat(player, "caramel_butter_popcorn", 4, 16);
+        eat(player, "honey_caramel_popcorn", 4, 16);
+        eat(player, "deluxe_popcorn", 5, 16);
         Item caramel = eat(player, "caramel_popcorn", 3, 16);
         Item brittle = eat(player, "honey_seed_brittle", 3, 32);
         Item mix = eat(player, "trail_mix", 4, 32);
@@ -155,15 +160,15 @@ public final class SnackProbe {
             var corn = shell.value().assemble(ear, level.registryAccess());
             check(corn.is(item("farm_and_charm:kernels")) && corn.getCount() == 3, "玉米拆粒异常 " + corn);
         }
-        for (Item kernel : kernels) {
-            cook(level, kernel, popcorn);
-        }
-        if (kernels.isEmpty()) {
-            check(level.getRecipeManager().getRecipes().stream().noneMatch(r ->
-                    r.id().getNamespace().equals("seedsnacks")
-                    && r.value().getResultItem(level.registryAccess()).is(popcorn)),
-                    "没有玉米粒时仍加载了爆米花配方");
-        }
+        check(level.getRecipeManager().getRecipes().stream().noneMatch(r ->
+                r.id().getNamespace().equals("seedsnacks")
+                && r.value().getResultItem(level.registryAccess()).is(popcorn)),
+                "仍有配方能绕过爆米花机直接生产原味爆米花");
+        var machine = CraftingInput.of(3, 3, List.of(
+                Items.IRON_INGOT, Items.REDSTONE, Items.IRON_INGOT,
+                Items.GLASS, Items.AIR, Items.GLASS,
+                Items.IRON_INGOT, Items.FURNACE, Items.IRON_INGOT).stream().map(ItemStack::new).toList());
+        result(level, RecipeType.CRAFTING, machine, item("seedsnacks:popcorn_machine"), 1);
 
         result(level, RecipeType.CRAFTING, grid(Items.SUGAR, popcorn, Items.AIR), caramel, 1);
         result(level, RecipeType.CRAFTING, grid(wheat, melon, pumpkin), mix, 1);
@@ -233,11 +238,12 @@ public final class SnackProbe {
         }
         invalid.forEach(input -> reject(level, input));
 
-        int expected = 14 + (kernels.isEmpty() ? 0 : 3) + (butter.isEmpty() ? 0 : 1)
+        int expected = 15 + (butter.isEmpty() ? 0 : 1)
                 + (salt.isEmpty() || sunflowerSeeds.isEmpty() ? 0 : 1)
                 + (rice.isEmpty() ? 0 : 1) + (spices.isEmpty() ? 0 : 1);
         checkBook(level, expected);
-        System.out.println("SEEDSNACKS_PROBE_OK foods=13 unlocks=" + expected + " cooking=" + (3 + kernels.size()) * 3
+        MachineProbe.verify(level, player, kernels, butter);
+        System.out.println("SEEDSNACKS_PROBE_OK foods=18 unlocks=" + expected + " cooking=9"
                 + " corn=" + kernels.size() + " brittle=" + seeds.size() * seeds.size() + " butter=" + butter.size()
                 + " salt=" + salt.size() + " rice=" + rice.size() + " spices=" + spices.size()
                 + " five_spice=" + spices.size() * seeds.size() + " travel=" + travel.size()

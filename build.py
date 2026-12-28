@@ -1,4 +1,4 @@
-"""使用已安装的 NeoForge 1.21.1 专服离线构建，可选独立专服测试。"""
+"""使用本机 NeoForge 1.21.1 客户端与专服库离线构建，可选独立专服测试。"""
 import argparse
 import hashlib
 import json
@@ -18,9 +18,10 @@ NEO = Path("libraries/net/neoforged/neoforge/21.1.264")
 ARGS = NEO / "win_args.txt"
 GAME = "libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar"
 LICENSE = ROOT / "LICENSE"
+CLIENT = Path("net/minecraft/client/1.21.1-20240808.144430/client-1.21.1-20240808.144430-srg.jar")
 
 
-def compile_mod(server, stage, source):
+def compile_mod(server, stage, source, client_libraries=None):
     src = ROOT / "src" / source
     res = src / "resources"
     info = tomllib.loads((res / "META-INF/neoforge.mods.toml").read_text("utf8"))["mods"][0]
@@ -28,6 +29,9 @@ def compile_mod(server, stage, source):
     paths = next(s.split("=", 1)[1] for s in lines if s.startswith("-DlegacyClassPath=")).split(";")
     paths.extend([str(NEO / f"neoforge-21.1.264-{part}.jar") for part in ("server", "universal")])
     paths.append(GAME)
+    if source == "main":
+        for relative in (CLIENT, NEO.relative_to("libraries") / "neoforge-21.1.264-client.jar"):
+            paths.insert(0, str((client_libraries / relative).resolve(strict=True)))
     classes = stage / source
     classes.mkdir()
     subprocess.run(["javac", "--release", "21", "-encoding", "UTF-8", "-proc:none",
@@ -57,19 +61,45 @@ def check_jar(jar):
             raise ValueError("模组许可声明或许可证全文与项目不符")
         data = {name: json.loads(archive.read(name)) for name in names if name.endswith((".json", ".mcmeta"))}
         recipes = {Path(n).stem: d for n, d in data.items() if n.startswith("data/seedsnacks/recipe/")}
-        foods = {d["result"]["id"].split(":")[1] for d in recipes.values()}
-        if len(recipes) != 21 or len(foods) != 13:
-            raise ValueError("配方或食物数量不符")
+        if len(recipes) != 19 or any(k.startswith("popcorn_from_") for k in recipes):
+            raise ValueError("配方数异常或仍有单粒烘烤爆米花配方")
         for key, recipe in recipes.items():
-            unlock = data[f"data/seedsnacks/advancement/recipes/food/{key}.json"]
+            category = "misc" if key == "popcorn_machine" else "food"
+            unlock = data[f"data/seedsnacks/advancement/recipes/{category}/{key}.json"]
             if (unlock["rewards"]["recipes"] != ["seedsnacks:" + key]
                     or unlock.get("neoforge:conditions") != recipe.get("neoforge:conditions")):
                 raise ValueError(f"解锁条件或奖励与配方不符：{key}")
             if len(recipe.get("ingredients", [])) > 4:
                 raise ValueError(f"无法在背包中合成：{key}")
-        for lang in ("zh_cn", "en_us"):
-            if set(data[f"assets/seedsnacks/lang/{lang}.json"]) != {"item.seedsnacks." + k for k in foods}:
-                raise ValueError(lang)
+        assets = "assets/seedsnacks"
+        zh, en = (data[f"{assets}/lang/{lang}.json"] for lang in ("zh_cn", "en_us"))
+        foods = {k.removeprefix("item.seedsnacks.") for k in zh if k.startswith("item.seedsnacks.")}
+        products = {"seedsnacks:" + food for food in foods} | {"seedsnacks:popcorn_machine"}
+        if (len(foods) != 18 or zh.keys() != en.keys() or "block.seedsnacks.popcorn_machine" not in zh
+                or any(not zh[k] or not en[k] for k in zh)
+                or any(d["result"]["id"] not in products for d in recipes.values())):
+            raise ValueError("物品或语言文件不符")
+        states = data[f"{assets}/blockstates/popcorn_machine.json"]["variants"]
+        for angle, direction in enumerate(("north", "east", "south", "west")):
+            for lit, suffix in (("false", ""), ("true", "_on")):
+                variant = states[f"facing={direction},lit={lit}"]
+                if (variant["model"] != "seedsnacks:block/popcorn_machine" + suffix
+                        or variant.get("y", 0) != 90 * angle):
+                    raise ValueError("爆米花机朝向或点火状态异常")
+        item = data[f"{assets}/models/item/popcorn_machine.json"]
+        if item["parent"] != "seedsnacks:block/popcorn_machine":
+            raise ValueError("缺少爆米花机物品模型")
+        for suffix in ("", "_on"):
+            model = data[f"{assets}/models/block/popcorn_machine{suffix}.json"]
+            texture = "seedsnacks:block/popcorn_machine" + suffix
+            png = archive.read(f"{assets}/textures/block/popcorn_machine{suffix}.png")
+            if (texture not in model["textures"].values() or not png.startswith(b"\x89PNG\r\n\x1a\n")
+                    or png[16:24] != b"\0\0\0\x40" * 2):
+                raise ValueError("爆米花机模型或 64×64 贴图异常")
+        for path, side in (("gui/popcorn_machine", 256), ("entity/kernels", 64)):
+            png = archive.read(f"{assets}/textures/{path}.png")
+            if not png.startswith(b"\x89PNG\r\n\x1a\n") or png[16:24] != side.to_bytes(4, "big") * 2:
+                raise ValueError(path)
         for key in foods:
             model = data[f"assets/seedsnacks/models/item/{key}.json"]
             png = archive.read(f"assets/seedsnacks/textures/item/{key}.png")
@@ -122,15 +152,22 @@ def smoke(server, stage, jar, java, pack):
                 proc.wait()
                 raise
     text = log.read_text("utf8", errors="replace")
-    markers = ["127.0.0.1:", "Done (", "SEEDSNACKS_PROBE_OK", "All dimensions are saved"]
+    markers = ["127.0.0.1:", "Done (", "SEEDSNACKS_MACHINE_OK", "SEEDSNACKS_PROBE_OK", "All dimensions are saved"]
+    if pack:
+        markers.extend(["SEEDSNACKS_MACHINE_OK flavors=8", "SEEDSNACKS_PROBE_OK foods=18 unlocks=19"])
     if proc.returncode or not all(k in text for k in markers) or "SEEDSNACKS_PROBE_FAILED" in text:
         raise RuntimeError(f"隔离服验证未通过，详见 {log}")
-    print(next(line for line in text.splitlines() if "SEEDSNACKS_PROBE_OK" in line))
+    for line in text.splitlines():
+        if "SEEDSNACKS_MACHINE_OK" in line or "SEEDSNACKS_PROBE_OK" in line:
+            print(line)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("server", type=Path, help="本机 NeoForge 21.1.264 专服目录，仅作读取")
+    parser.add_argument("--client-libraries", type=Path,
+                        default=Path.home() / "Downloads/.minecraft/libraries",
+                        help="本机 NeoForge 21.1.264 客户端的 libraries 目录")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--test", action="store_true", help="在新建的最小专服验证")
     checks.add_argument("--pack", action="store_true", help="在新建的整合包副本验证")
@@ -140,7 +177,7 @@ def main():
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="snacks-") as tmp:
         stage = Path(tmp)
-        jar = compile_mod(server, stage, "main")
+        jar = compile_mod(server, stage, "main", args.client_libraries)
         check_jar(jar)
         if args.test or args.pack:
             smoke(server, stage, jar, shutil.which(args.java) or args.java, args.pack)
