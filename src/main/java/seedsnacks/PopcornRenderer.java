@@ -26,8 +26,13 @@ final class PopcornRenderer implements BlockEntityRenderer<PopcornMachineBlockEn
             cube(18, -2.1F, -3, 0, 5, 4, 4),
             cube(28, -4, -1.86F, -1.84F, 3, 3, 4)
     };
-    private static final int[] GLAZE = {0xFFFFFFFF, 0xFFFFED99, 0xFFFFC668, 0xFFFFD47A,
-            0xFFE99B59, 0xFFFFB579, 0xFFE9934A, 0xFFFFAD4D};
+    // 与成品格同序。增加黄油偏亮黄，增加蜂蜜偏琥珀色，增加焦糖则偏红棕。
+    private static final int[] GLAZE = {
+            0xFFFFFFFF, 0xFFFFED99, 0xFFFFC668, 0xFFFFD47A, 0xFFE99B59,
+            0xFFFFB579, 0xFFE9934A, 0xFFFFAD4D, 0xFFFFE167, 0xFFFFAC39,
+            0xFFC56B39, 0xFFFFD13D, 0xFFED881E, 0xFFA44928, 0xFFFFD655,
+            0xFFFFC05A, 0xFFFFBB45, 0xFFEB8628, 0xFFE6844A, 0xFFD97830
+    };
 
     private static ModelPart.Cube cube(int v, float x, float y, float z, int w, int h, int d) {
         return new ModelPart.Cube(0, v, x, y, z, w, h, d, 0, 0, 0, false, 64, 64, EnumSet.allOf(Direction.class));
@@ -41,8 +46,8 @@ final class PopcornRenderer implements BlockEntityRenderer<PopcornMachineBlockEn
     @Override
     public void render(PopcornMachineBlockEntity machine, float partial, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
-        int mask = machine.batchMask();
-        if (mask < 0) {
+        int flavor = machine.batchMask();
+        if (flavor < 0 || flavor >= GLAZE.length) {
             return;
         }
         float ticks = machine.renderProgress(partial);
@@ -72,7 +77,7 @@ final class PopcornRenderer implements BlockEntityRenderer<PopcornMachineBlockEn
                 GRAIN.compile(pose.last(), out, light, overlay, 0xFFFFFFFF);
             } else {
                 for (int part = 0; part < PUFF.length; part++) {
-                    int tint = part == 0 || part == 3 || part == 1 + seed % 5 ? GLAZE[mask] : 0xFFFFFFFF;
+                    int tint = part == 0 || part == 3 || part == 1 + seed % 5 ? GLAZE[flavor] : 0xFFFFFFFF;
                     PUFF[part].compile(pose.last(), out, light, overlay, tint);
                 }
             }
