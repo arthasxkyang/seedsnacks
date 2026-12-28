@@ -2,30 +2,31 @@
 
 ## 环境
 
-使用 Windows、Python 3.11 或更高版本、带 `javac` 的 JDK 21 或更高版本，以及已经安装好 Minecraft 1.21.1 和 NeoForge 21.1.264 的本地专服副本。构建脚本读取专服的 `libraries` 和 `win_args.txt`，无需联网。验证时使用已接受许可的本地测试副本和 Java 21。无需提供玩家数据、服务器地址或账号。
+使用 Windows、Python 3.11 或更高版本、带 `javac` 的 JDK 21 或更高版本，以及安装好 Minecraft 1.21.1 和 NeoForge 21.1.264 的本地客户端和专服副本。构建脚本读取专服的 `libraries`、`win_args.txt` 和客户端的 NeoForge 补丁及重映射游戏库，无需联网。验证时使用已接受许可的本地测试副本和 Java 21。无需提供玩家数据、服务器地址或账号。
 
 在项目根目录运行下列 PowerShell 命令。先将路径换成本机测试副本和 Java 21 的实际位置。
 
 ```powershell
 $server = 'D:\Minecraft\TestServer'
+$libraries = 'D:\Minecraft\.minecraft\libraries'
 $java = 'D:\Java\jdk-21\bin\java.exe'
-python build.py $server
-python build.py $server --test --java $java
-python build.py $server --pack --java $java
+python build.py $server --client-libraries $libraries
+python build.py $server --client-libraries $libraries --test --java $java
+python build.py $server --client-libraries $libraries --pack --java $java
 ```
 
-- 构建使用 `javac --release 21`，检查模组入口、语言文件、物品模型、16×16 贴图、配方和解锁记录。同时核对模组许可标识 `AGPL-3.0-only` 和 `META-INF/LICENSE` 中的许可证全文。成品与 SHA-256 校验文件输出到 `dist/`。
-- `--test` 仅加载本模组和测试代码，验证原版材料路径。最小环境应加载 14 条配方。生存模式可以制作 6 种小吃，创造模式取得的爆米花还能用于焦糖和巧克力配方。
-- `--pack` 另行复制测试副本的模组、配置和脚本，验证整合包中实际优先匹配的配方。新蒸程应加载 21 条配方，包含 12 条加热配方和 9 条背包无序配方。测试使用可信的本机副本，排除不相关的服务、计划任务和私人配置。
+- 构建使用 `javac --release 21`，检查模组入口、语言文件、物品模型、16×16 食物贴图、机器方块八种状态、64×64 机器和玉米纹理、操作界面、配方和解锁记录。同时核对模组许可标识 `AGPL-3.0-only` 和 `META-INF/LICENSE` 中的许可证全文。成品与 SHA-256 校验文件输出到 `dist/`。
+- `--test` 仅加载本模组和测试代码，验证原版材料路径。最小环境应加载 15 条配方。可制作机器和 6 种小吃，没有玉米时跳过实际爆制测试。
+- `--pack` 另行复制新蒸程测试副本的模组、配置和脚本，验证整合包中实际优先匹配的配方。应加载 19 条配方，包含 9 条加热配方、9 条背包无序配方和 1 条机器工作台配方。另需通过八种口味的加工测试。测试使用可信的本机副本，排除不相关的服务、计划任务和私人配置。
 - 两种测试都只绑定本机回环地址，使用新建的平坦世界。测试模组在专服启动后调用配方管理器和模拟玩家，检查物品消耗、饥饿值、进食时间、玻璃瓶返还及不能合成的组合。日志留在 `build/`，正式 JAR 不含测试代码。
 
 ## 内容约定
 
-物品在 `src/main/java/seedsnacks/SeedSnacks.java` 注册。客户端资源位于 `src/main/resources/assets/seedsnacks/`，数据包位于 `src/main/resources/data/seedsnacks/`。每条配方均有一条配方书解锁进度。
+物品、机器方块、方块实体和菜单在 `src/main/java/seedsnacks/SeedSnacks.java` 注册。客户端资源位于 `src/main/resources/assets/seedsnacks/`，数据包位于 `src/main/resources/data/seedsnacks/`。机器使用原版的镐采掘标签。每条工作台、背包或烘烤配方均有配方书解锁进度。
 
 | 物品标签 | 用途 |
 | --- | --- |
-| `#seedsnacks:corn_kernels` | 接受 `farm_and_charm:kernels` 与 `#c:seeds/corn`，两者均可缺省。标签为空时不加载三条爆米花烘烤配方和对应进度。 |
+| `#seedsnacks:corn_kernels` | 接受 `farm_and_charm:kernels` 与 `#c:seeds/corn`，两者均可缺省。标签为空时可制作机器，但不能开锅。 |
 | `#seedsnacks:roasted_sunflower_seeds` | 可选的 `spawn:roasted_sunflower_seeds`，与 `#c:salt` 合成椒盐葵花子。 |
 | `#seedsnacks:roasted_seeds` | 炒南瓜子、炒西瓜子和上一行的烤葵花子，用于瓜子酥、五香瓜子和旅行零食包。 |
 | `#seedsnacks:spices` | 兼容 `#c:crops/chilipepper` 和 `#c:spices`。新蒸程中用红辣椒或青辣椒调味。 |
@@ -33,7 +34,20 @@ python build.py $server --pack --java $java
 | `#seedsnacks:rice` | 接受 `#c:crops/rice` 及两个可选物品 `farmersdelight:rice`、`kaleidoscope_cookery:rice`。即使兼容数据包替换通用稻米标签，米花糖仍接受两种生稻米。 |
 | `#c:butter` | 奶油爆米花使用通用黄油标签，兼容沉浸农艺的黄油和烘焙坊的黄油块。 |
 
-各可选原料标签为空时，相关配方与解锁进度按同一条件跳过。只添加本命名空间的配方，不替换任何其他模组的配方。
+各可选原料标签为空时，相关配方与解锁进度按同一条件跳过。只添加本命名空间的配方，不替换其他模组的配方。
+
+## 爆米花机
+
+- `PopcornMachineBlockEntity` 在服务端按 100 刻一锅推进。槽 0 至 5 依次为玉米、纸、黄油、蜂蜜瓶、糖、燃料。槽 6 至 13 固定存放八种口味，黄油、蜂蜜和糖分别对应数值 1、2、4，成品下标为 6 加本锅配料数值之和。八种口味由方块实体结算，不计入配方书数量。
+- 开锅锁定 16 粒玉米和可用配料，每种限一份。加热期间可补加缺少的配料。目标槽已满时保留进度和余火。第 100 刻固定口味，消耗 1 张纸装袋，缺纸则等待。燃料按熔炉燃烧时长扣减。燃料容器在点火时返还，配料容器在装袋时返还。
+- `Items` 保存公开槽，`Pot` 保存锅内原料，`Progress`、`FuelLeft` 和 `FuelDuration` 保存进度与余火。未装袋时拆机掉落锅内原料。客户端只接收渲染进度和口味，打开菜单时另行同步库存、燃料和运行状态。
+- `SeedSnacksClient` 仅在客户端注册界面和渲染器。机身用两个方块模型状态共用一套几何体，玻璃仓内的 16 粒玉米由 `PopcornRenderer` 按同步进度渲染。检查模型时应从正面和侧面观察空仓、加热、爆开和落回托盘的过程，打开菜单确认中文、进度和 Shift 取货。
+
+## 0.3.0 验证范围
+
+最小服和新蒸程本机副本都验证了 18 种小吃的进食、机器合成、菜单和漏斗准入，分别加载 15 和 19 条配方及对应解锁。整合包另验证八种口味、少于 16 粒不启动、补料、缺纸、满格、断火续作、容器返还、选择性取货、漏斗抽取、方块实体序列化恢复与拆机掉落。两种黄油均检查准入，加工过程选用其中一种。
+
+独立 Java 25 客户端与 Java 21 本机专服使用沉浸农艺和相关依赖，验证同机八种口味、动态渲染、中文操作界面及分别取出两种成品。未覆盖完整整合包客户端或正式联机环境。
 
 ## 0.2.0 验证范围
 
