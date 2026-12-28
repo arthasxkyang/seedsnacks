@@ -5,10 +5,10 @@ issueTrackerURL = "https://github.com/arthasxkyang/seedsnacks/issues"
 
 [[mods]]
 modId = "seedsnacks"
-version = "0.2.0"
+version = "0.3.0"
 displayName = "籽趣小食"
 displayURL = "https://github.com/arthasxkyang/seedsnacks"
-description = '''用营火烤瓜子，用背包拌炒货。试试四种口味的爆米花、米花糖和蜂蜜瓜子酥，出远门前再带上一包旅行零食。'''
+description = '''用爆米花机把玉米粒爆成一袋热腾腾的爆米花，随心搭配黄油、蜂蜜和糖。还有烤瓜子、米花糖和旅行零食包等小吃。'''
 
 [[dependencies.seedsnacks]]
 modId = "minecraft"
