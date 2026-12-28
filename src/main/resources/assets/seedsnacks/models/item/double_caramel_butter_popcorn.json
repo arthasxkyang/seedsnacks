@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "seedsnacks:item/chocolate_popcorn"
+    "layer0": "seedsnacks:item/double_caramel_butter_popcorn"
   }
 }
