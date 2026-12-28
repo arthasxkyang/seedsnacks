@@ -1,5 +1,6 @@
 package seedsnacks;
 
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -40,23 +41,19 @@ public final class SeedSnacks {
     static final DeferredHolder<MenuType<?>, MenuType<PopcornMachineMenu>> MACHINE_MENU =
             MENUS.register(MACHINE_ID, () -> new MenuType<>(PopcornMachineMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
-    // 配料位从低到高依次为黄油、蜂蜜和糖，也是成品槽的排列顺序。
-    private static final List<DeferredItem<Item>> POPCORN = List.of(
-            snack("popcorn",                 2, 0.20F, true),
-            snack("butter_popcorn",          3, 0.40F, true),
-            snack("honey_popcorn",           3, 0.35F, true),
-            snack("honey_butter_popcorn",    4, 0.45F, true),
-            snack("caramel_popcorn",         3, 0.25F, true),
-            snack("caramel_butter_popcorn",  4, 0.40F, true),
-            snack("honey_caramel_popcorn",   4, 0.35F, true),
-            snack("deluxe_popcorn",          5, 0.50F, true));
+    private static final List<DeferredItem<PopcornItem>> POPCORN = Arrays.stream(PopcornFlavor.values())
+            .map(flavor -> ITEMS.registerItem(flavor.id(), props -> new PopcornItem(props, flavor)))
+            .toList();
 
-    static Item popcorn(int mask) {
-        return POPCORN.get(mask).get();
+    static Item popcorn(int index) {
+        return POPCORN.get(index).get();
     }
 
     public SeedSnacks(IEventBus bus) {
-        snack("chocolate_popcorn",           4, 0.30F, true);
+        // 旧版巧克力配方也含糖，读取旧存档时保留袋数并转为焦糖味。
+        ITEMS.addAlias(ResourceLocation.fromNamespaceAndPath(ID, "chocolate_popcorn"),
+                ResourceLocation.fromNamespaceAndPath(ID, PopcornFlavor.CARAMEL.id()));
+        PopcornBuffs.register(bus);
         snack("roasted_pumpkin_seeds",       1, 0.30F, true);
         snack("roasted_melon_seeds",         1, 0.30F, true);
         snack("pepper_salt_sunflower_seeds", 2, 0.30F, true);

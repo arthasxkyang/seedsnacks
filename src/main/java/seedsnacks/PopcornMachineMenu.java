@@ -1,6 +1,8 @@
 package seedsnacks;
 
 import static seedsnacks.PopcornMachineBlockEntity.COOK_TICKS;
+import static seedsnacks.PopcornMachineBlockEntity.FIRST_INGREDIENT;
+import static seedsnacks.PopcornMachineBlockEntity.LAST_INGREDIENT;
 import static seedsnacks.PopcornMachineBlockEntity.OUTPUT;
 import static seedsnacks.PopcornMachineBlockEntity.SIZE;
 
@@ -16,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
 
 public final class PopcornMachineMenu extends AbstractContainerMenu {
     private static final int[][] INPUT_POSITIONS = {
-            {14, 38}, {14, 82}, {44, 38}, {64, 38}, {84, 38}, {64, 82}
+            {18, 40}, {18, 80}, {54, 40}, {76, 40}, {98, 40}, {65, 80}
     };
     private static final int HOTBAR = SIZE + 27;
     private static final int DATA_COUNT = 4;
@@ -34,7 +36,8 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
                 return switch (index) {
                     case 0 -> machine.progress();
                     case 1 -> machine.fuelPercent();
-                    case 2 -> machine.batchMask() + 1;
+                    // 同步一份逐格记录，0 表示空锅，1 表示原味。
+                    case 2 -> machine.batchMask() < 0 ? 0 : machine.usedIngredients() + 1;
                     case 3 -> machine.isRunning() ? 1 : 0;
                     default -> throw new IndexOutOfBoundsException(index);
                 };
@@ -48,8 +51,8 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
         this.data = data;
         addDataSlots(data);
         for (int i = 0; i < SIZE; i++) {
-            int x = i < OUTPUT ? INPUT_POSITIONS[i][0] : 122 + (i - OUTPUT) % 4 * 20;
-            int y = i < OUTPUT ? INPUT_POSITIONS[i][1] : 40 + (i - OUTPUT) / 4 * 20;
+            int x = i < OUTPUT ? INPUT_POSITIONS[i][0] : 141 + (i - OUTPUT) % 5 * 20;
+            int y = i < OUTPUT ? INPUT_POSITIONS[i][1] : 38 + (i - OUTPUT) / 5 * 20;
             addSlot(new Slot(inventory, i, x, y) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
@@ -58,10 +61,10 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
             });
         }
         for (int i = 0; i < 27; i++) {
-            addSlot(new Slot(player, i + 9, 26 + i % 9 * 18, 130 + i / 9 * 18));
+            addSlot(new Slot(player, i + 9, 44 + i % 9 * 18, 146 + i / 9 * 18));
         }
         for (int i = 0; i < 9; i++) {
-            addSlot(new Slot(player, i, 26 + i * 18, 188));
+            addSlot(new Slot(player, i, 44 + i * 18, 204));
         }
     }
 
@@ -74,7 +77,18 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
     }
 
     public int batchMask() {
-        return data.get(2) - 1;
+        return data.get(2) == 0 ? -1 : PopcornMachineBlockEntity.flavorIndex(data.get(2) - 1);
+    }
+
+    public int usedIngredient(int slot) {
+        if (slot < FIRST_INGREDIENT || slot > LAST_INGREDIENT || data.get(2) == 0) {
+            return 0;
+        }
+        return PopcornMachineBlockEntity.ingredientAt(data.get(2) - 1, slot);
+    }
+
+    public boolean isUsed(int slot) {
+        return usedIngredient(slot) != 0;
     }
 
     public boolean isRunning() {
@@ -82,10 +96,10 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
     }
 
     public int previewMask() {
-        // 各字段可分包同步，进度可能先于新锅的口味到达。
-        int mask = batchMask();
-        return progress() == COOK_TICKS && mask >= 0 ? mask
-                : PopcornMachineBlockEntity.withAvailableFlavors(inventory, mask);
+        int used = Math.max(0, data.get(2) - 1);
+        int next = progress() == COOK_TICKS ? used
+                : PopcornMachineBlockEntity.withAvailableIngredients(inventory, used);
+        return PopcornMachineBlockEntity.flavorIndex(next);
     }
 
     public boolean outputFull() {
@@ -116,7 +130,9 @@ public final class PopcornMachineMenu extends AbstractContainerMenu {
             while (input < OUTPUT && !getSlot(input).mayPlace(stack)) {
                 input++;
             }
-            if (input < OUTPUT) {
+            if (input == FIRST_INGREDIENT) {
+                moved = moveItemStackTo(stack, FIRST_INGREDIENT, LAST_INGREDIENT + 1, false);
+            } else if (input < OUTPUT) {
                 moved = moveItemStackTo(stack, input, input + 1, false);
             } else if (index < HOTBAR) {
                 moved = moveItemStackTo(stack, HOTBAR, slots.size(), false);

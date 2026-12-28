@@ -1,5 +1,6 @@
 package seedsnacks;
 
+import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -32,10 +33,10 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     public static final int KERNELS_PER_BATCH = 16;
     public static final int COOK_TICKS = 8 * 20;
     private static final int LEGACY_COOK_TICKS = 100;
-    static final int CORN = 0, PAPER = 1, BUTTER = 2, HONEY = 3, SUGAR = 4, FUEL = 5;
-    static final int OUTPUT = 6, SIZE = OUTPUT + 8;
-    private static final int[] INPUTS = {CORN, PAPER, BUTTER, HONEY, SUGAR, FUEL};
-    private static final int[] OUTPUTS = {6, 7, 8, 9, 10, 11, 12, 13};
+    static final int CORN = 0, PAPER = 1, FIRST_INGREDIENT = 2, LAST_INGREDIENT = 4, FUEL = 5;
+    static final int OUTPUT = 6, SIZE = OUTPUT + PopcornFlavor.COUNT;
+    private static final int[] INPUTS = IntStream.range(0, OUTPUT).toArray();
+    private static final int[] OUTPUTS = IntStream.range(OUTPUT, SIZE).toArray();
     private static final TagKey<Item> KERNELS = TagKey.create(Registries.ITEM,
             ResourceLocation.fromNamespaceAndPath(SeedSnacks.ID, "corn_kernels"));
     private static final TagKey<Item> BUTTERS = TagKey.create(Registries.ITEM, ResourceLocation.parse("c:butter"));
@@ -43,7 +44,8 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     private NonNullList<ItemStack> items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
     // 锅内保留原物品及组件。装袋前拆机可原样取回，漏斗和菜单均无法抽走。
     private final NonNullList<ItemStack> pot = NonNullList.withSize(4, ItemStack.EMPTY);
-    private int mask = -1;
+    private int flavor = -1;
+    private int ingredients;
     private int progress;
     private int fuelLeft;
     private int fuelDuration;
@@ -64,7 +66,11 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     }
 
     public int batchMask() {
-        return mask;
+        return flavor;
+    }
+
+    int usedIngredients() {
+        return ingredients;
     }
 
     public boolean isRunning() {
@@ -87,23 +93,50 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
         return !stack.isEmpty() && switch (slot) {
             case CORN -> stack.is(KERNELS);
             case PAPER -> stack.is(Items.PAPER);
-            case BUTTER -> stack.is(BUTTERS);
-            case HONEY -> stack.is(Items.HONEY_BOTTLE);
-            case SUGAR -> stack.is(Items.SUGAR);
+            case FIRST_INGREDIENT, FIRST_INGREDIENT + 1, LAST_INGREDIENT -> ingredientType(stack) != 0;
             case FUEL -> stack.getBurnTime(RecipeType.SMELTING) > 0;
             default -> false;
         };
     }
 
-    // 低三位从低到高代表黄油、蜂蜜、糖，同时也是成品区内的槽号。
-    static int withAvailableFlavors(Container inventory, int current) {
-        int result = Math.max(0, current);
-        for (int slot = BUTTER; slot <= SUGAR; slot++) {
-            if (accepts(slot, inventory.getItem(slot))) {
-                result |= 1 << (slot - BUTTER);
+    // 每槽用两位保存已投配料，0 为空，1、2、3 依次为黄油、蜂蜜和糖。
+    private static int ingredientType(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return 0;
+        }
+        if (stack.is(Items.HONEY_BOTTLE)) {
+            return 2;
+        }
+        if (stack.is(Items.SUGAR)) {
+            return 3;
+        }
+        return stack.is(BUTTERS) ? 1 : 0;
+    }
+
+    static int ingredientAt(int encoded, int slot) {
+        return (encoded >> ((slot - FIRST_INGREDIENT) * 2)) & 3;
+    }
+
+    static int withAvailableIngredients(Container inventory, int used) {
+        int result = used;
+        for (int slot = FIRST_INGREDIENT; slot <= LAST_INGREDIENT; slot++) {
+            if (ingredientAt(used, slot) == 0) {
+                result |= ingredientType(inventory.getItem(slot)) << ((slot - FIRST_INGREDIENT) * 2);
             }
         }
         return result;
+    }
+
+    static int flavorIndex(int encoded) {
+        int butter = 0, honey = 0, sugar = 0;
+        for (int slot = FIRST_INGREDIENT; slot <= LAST_INGREDIENT; slot++) {
+            switch (ingredientAt(encoded, slot)) {
+                case 1 -> butter++;
+                case 2 -> honey++;
+                case 3 -> sugar++;
+            }
+        }
+        return PopcornFlavor.of(butter, honey, sugar).ordinal();
     }
 
     static boolean hasRoom(Container inventory, int flavor) {
@@ -113,12 +146,12 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     }
 
     static void serverTick(Level level, BlockPos pos, BlockState state, PopcornMachineBlockEntity machine) {
-        int oldMask = machine.mask;
+        int oldFlavor = machine.flavor;
         int oldFuel = machine.fuelLeft;
         boolean changed = machine.advance(level);
         boolean running = changed && machine.progress > 0 && machine.progress < COOK_TICKS;
         if (changed) {
-            if (oldMask != machine.mask || oldFuel == 0) {
+            if (oldFlavor != machine.flavor || oldFuel == 0) {
                 machine.setChanged();
             } else {
                 level.blockEntityChanged(pos);
@@ -126,7 +159,7 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
         }
         if (running != state.getValue(PopcornMachineBlock.LIT)) {
             level.setBlock(pos, state.setValue(PopcornMachineBlock.LIT, running), Block.UPDATE_ALL);
-        } else if (oldMask != machine.mask || (running && machine.progress % 20 == 0)) {
+        } else if (oldFlavor != machine.flavor || (running && machine.progress % 20 == 0)) {
             level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
         }
     }
@@ -136,24 +169,25 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
             return pack(level);
         }
         ItemStack corn = getItem(CORN);
-        if (mask < 0 && (corn.getCount() < KERNELS_PER_BATCH || !accepts(CORN, corn))) {
+        if (flavor < 0 && (corn.getCount() < KERNELS_PER_BATCH || !accepts(CORN, corn))) {
             return false;
         }
-        int next = withAvailableFlavors(this, mask);
-        if (!hasRoom(this, next) || !heat(level)) {
+        int next = withAvailableIngredients(this, ingredients);
+        int target = flavorIndex(next);
+        if (!hasRoom(this, target) || !heat(level)) {
             return false;
         }
-        if (mask < 0) {
+        if (flavor < 0) {
             pot.set(0, corn.split(KERNELS_PER_BATCH));
         }
-        // 工作期间还可补入本锅未用过的配料，每种至多一份。
-        int added = next & ~Math.max(0, mask);
-        for (int i = 0; i < 3; i++) {
-            if ((added & (1 << i)) != 0) {
-                pot.set(i + 1, getItem(BUTTER + i).split(1));
+        // 每锅每格只取一次；已用格的余料或替换物留给下一锅。
+        for (int slot = FIRST_INGREDIENT; slot <= LAST_INGREDIENT; slot++) {
+            if (ingredientAt(next, slot) != ingredientAt(ingredients, slot)) {
+                pot.set(1 + slot - FIRST_INGREDIENT, getItem(slot).split(1));
             }
         }
-        mask = next;
+        ingredients = next;
+        flavor = target;
         progress++;
         if (progress == popTick(0) || progress == popTick(4) || progress == popTick(8)
                 || progress == popTick(12) || progress == popTick(KERNELS_PER_BATCH - 1)) {
@@ -181,13 +215,13 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     }
 
     private boolean pack(Level level) {
-        if (!accepts(PAPER, getItem(PAPER)) || !hasRoom(this, mask)) {
+        if (!accepts(PAPER, getItem(PAPER)) || !hasRoom(this, flavor)) {
             return false;
         }
         getItem(PAPER).shrink(1);
-        ItemStack output = getItem(OUTPUT + mask);
+        ItemStack output = getItem(OUTPUT + flavor);
         if (output.isEmpty()) {
-            items.set(OUTPUT + mask, new ItemStack(SeedSnacks.popcorn(mask)));
+            items.set(OUTPUT + flavor, new ItemStack(SeedSnacks.popcorn(flavor)));
         } else {
             output.grow(1);
         }
@@ -213,7 +247,8 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     private void clearBatch() {
         pot.clear();
         progress = 0;
-        mask = -1;
+        flavor = -1;
+        ingredients = 0;
     }
 
     @Override
@@ -244,12 +279,15 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
             int total = tag.contains("CookTicks") ? Math.max(1, tag.getInt("CookTicks")) : LEGACY_COOK_TICKS;
             int elapsed = Math.clamp(tag.getInt("Progress"), 0, total);
             progress = (int) ((long) elapsed * COOK_TICKS / total);
-            mask = 0;
+            // 旧版锅内 1、2、3 格对应原有三个输入位置，新版沿用此顺序。
+            // 即使数据包重载时黄油标签尚未就绪，已入锅的黄油也不应丢失。
             for (int i = 1; i < pot.size(); i++) {
                 if (!pot.get(i).isEmpty()) {
-                    mask |= 1 << (i - 1);
+                    int type = Math.max(1, ingredientType(pot.get(i)));
+                    ingredients |= type << ((i - 1) * 2);
                 }
             }
+            flavor = flavorIndex(ingredients);
         }
         fuelDuration = Math.max(0, tag.getInt("FuelDuration"));
         fuelLeft = Math.clamp(tag.getInt("FuelLeft"), 0, fuelDuration);
@@ -260,7 +298,7 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Progress", progress);
-        tag.putInt("Mask", mask);
+        tag.putInt("Mask", flavor);
         return tag;
     }
 
@@ -277,7 +315,7 @@ public final class PopcornMachineBlockEntity extends BaseContainerBlockEntity im
 
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
-        mask = tag.getInt("Mask");
+        flavor = tag.getInt("Mask");
         progress = tag.getInt("Progress");
         displayTime = level == null ? 0 : level.getGameTime();
     }

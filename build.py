@@ -61,8 +61,9 @@ def check_jar(jar):
             raise ValueError("模组许可声明或许可证全文与项目不符")
         data = {name: json.loads(archive.read(name)) for name in names if name.endswith((".json", ".mcmeta"))}
         recipes = {Path(n).stem: d for n, d in data.items() if n.startswith("data/seedsnacks/recipe/")}
-        if len(recipes) != 19 or any(k.startswith("popcorn_from_") for k in recipes):
-            raise ValueError("配方数异常或仍有单粒烘烤爆米花配方")
+        if (len(recipes) != 18 or any(k.startswith("popcorn_from_") for k in recipes)
+                or any("chocolate_popcorn" in name for name in names)):
+            raise ValueError("配方数异常或仍有已移除的爆米花资源")
         for key, recipe in recipes.items():
             category = "misc" if key == "popcorn_machine" else "food"
             unlock = data[f"data/seedsnacks/advancement/recipes/{category}/{key}.json"]
@@ -75,7 +76,8 @@ def check_jar(jar):
         zh, en = (data[f"{assets}/lang/{lang}.json"] for lang in ("zh_cn", "en_us"))
         foods = {k.removeprefix("item.seedsnacks.") for k in zh if k.startswith("item.seedsnacks.")}
         products = {"seedsnacks:" + food for food in foods} | {"seedsnacks:popcorn_machine"}
-        if (len(foods) != 18 or zh.keys() != en.keys() or "block.seedsnacks.popcorn_machine" not in zh
+        if (len(foods) != 29 or sum(k.endswith("popcorn") for k in foods) != 20
+                or zh.keys() != en.keys() or "block.seedsnacks.popcorn_machine" not in zh
                 or any(not zh[k] or not en[k] for k in zh)
                 or any(d["result"]["id"] not in products for d in recipes.values())):
             raise ValueError("物品或语言文件不符")
@@ -152,13 +154,14 @@ def smoke(server, stage, jar, java, pack):
                 proc.wait()
                 raise
     text = log.read_text("utf8", errors="replace")
-    markers = ["127.0.0.1:", "Done (", "SEEDSNACKS_MACHINE_OK", "SEEDSNACKS_PROBE_OK", "All dimensions are saved"]
+    markers = ["127.0.0.1:", "Done (", "SEEDSNACKS_MACHINE_OK", "SEEDSNACKS_BUFFS_OK flavors=20",
+               "SEEDSNACKS_PROBE_OK foods=29 unlocks=" + ("18" if pack else "14"), "All dimensions are saved"]
     if pack:
-        markers.extend(["SEEDSNACKS_MACHINE_OK flavors=8", "SEEDSNACKS_PROBE_OK foods=18 unlocks=19"])
+        markers.append("SEEDSNACKS_MACHINE_OK flavors=20")
     if proc.returncode or not all(k in text for k in markers) or "SEEDSNACKS_PROBE_FAILED" in text:
         raise RuntimeError(f"隔离服验证未通过，详见 {log}")
     for line in text.splitlines():
-        if "SEEDSNACKS_MACHINE_OK" in line or "SEEDSNACKS_PROBE_OK" in line:
+        if "SEEDSNACKS_" in line and "_OK" in line:
             print(line)
 
 

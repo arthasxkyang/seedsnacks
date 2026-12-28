@@ -134,18 +134,13 @@ public final class SnackProbe {
         Item pumpkin = eat(player, "roasted_pumpkin_seeds", 1, 16);
         Item melon = eat(player, "roasted_melon_seeds", 1, 16);
         Item wheat = eat(player, "toasted_wheat", 1, 16);
-        Item popcorn = eat(player, "popcorn", 2, 16);
-        eat(player, "honey_popcorn", 3, 16);
-        eat(player, "honey_butter_popcorn", 4, 16);
-        eat(player, "caramel_butter_popcorn", 4, 16);
-        eat(player, "honey_caramel_popcorn", 4, 16);
-        eat(player, "deluxe_popcorn", 5, 16);
-        Item caramel = eat(player, "caramel_popcorn", 3, 16);
+        PopcornProbe.verify(level);
+        Item popcorn = item("seedsnacks:popcorn");
+        Item caramel = item("seedsnacks:caramel_popcorn");
         Item brittle = eat(player, "honey_seed_brittle", 3, 32);
         Item mix = eat(player, "trail_mix", 4, 32);
-        Item butterPopcorn = eat(player, "butter_popcorn", 3, 16);
+        Item butterPopcorn = item("seedsnacks:butter_popcorn");
         Item salted = eat(player, "pepper_salt_sunflower_seeds", 2, 16);
-        Item chocolate = eat(player, "chocolate_popcorn", 4, 16);
         Item candy = eat(player, "puffed_rice_candy", 3, 16);
         Item spiced = eat(player, "five_spice_seeds", 2, 16);
         Item pack = eat(player, "travel_snack_pack", 8, 32);
@@ -172,7 +167,7 @@ public final class SnackProbe {
 
         result(level, RecipeType.CRAFTING, grid(Items.SUGAR, popcorn, Items.AIR), caramel, 1);
         result(level, RecipeType.CRAFTING, grid(wheat, melon, pumpkin), mix, 1);
-        result(level, RecipeType.CRAFTING, grid(Items.COCOA_BEANS, popcorn, Items.SUGAR), chocolate, 1);
+        reject(level, grid(Items.COCOA_BEANS, popcorn, Items.SUGAR));
         var sunflowerSeeds = tag("seedsnacks:roasted_sunflower_seeds", "spawn:roasted_sunflower_seeds");
         if (ModList.get().isLoaded("spawn")) {
             var sunflower = item("spawn:roasted_sunflower_seeds");
@@ -238,12 +233,12 @@ public final class SnackProbe {
         }
         invalid.forEach(input -> reject(level, input));
 
-        int expected = 15 + (butter.isEmpty() ? 0 : 1)
+        int expected = 14 + (butter.isEmpty() ? 0 : 1)
                 + (salt.isEmpty() || sunflowerSeeds.isEmpty() ? 0 : 1)
                 + (rice.isEmpty() ? 0 : 1) + (spices.isEmpty() ? 0 : 1);
         checkBook(level, expected);
         MachineProbe.verify(level, player, kernels, butter);
-        System.out.println("SEEDSNACKS_PROBE_OK foods=18 unlocks=" + expected + " cooking=9"
+        System.out.println("SEEDSNACKS_PROBE_OK foods=29 unlocks=" + expected + " cooking=9"
                 + " corn=" + kernels.size() + " brittle=" + seeds.size() * seeds.size() + " butter=" + butter.size()
                 + " salt=" + salt.size() + " rice=" + rice.size() + " spices=" + spices.size()
                 + " five_spice=" + spices.size() * seeds.size() + " travel=" + travel.size()

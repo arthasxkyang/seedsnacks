@@ -1,33 +1,41 @@
 package seedsnacks;
 
-import static seedsnacks.PopcornMachineBlockEntity.BUTTER;
 import static seedsnacks.PopcornMachineBlockEntity.COOK_TICKS;
 import static seedsnacks.PopcornMachineBlockEntity.CORN;
+import static seedsnacks.PopcornMachineBlockEntity.FIRST_INGREDIENT;
 import static seedsnacks.PopcornMachineBlockEntity.FUEL;
 import static seedsnacks.PopcornMachineBlockEntity.KERNELS_PER_BATCH;
+import static seedsnacks.PopcornMachineBlockEntity.LAST_INGREDIENT;
 import static seedsnacks.PopcornMachineBlockEntity.OUTPUT;
 import static seedsnacks.PopcornMachineBlockEntity.SIZE;
-import static seedsnacks.PopcornMachineBlockEntity.SUGAR;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 final class PopcornMachineScreen extends AbstractContainerScreen<PopcornMachineMenu> {
     private static final ResourceLocation BACKGROUND = ResourceLocation.fromNamespaceAndPath(
             SeedSnacks.ID, "textures/gui/popcorn_machine.png");
     private static final int INK = 0xFF502E27;
+    private static final int CREAM = 0xFFFFF1BB;
+    private static final int GOLD = 0xFFFFDE99;
 
     PopcornMachineScreen(PopcornMachineMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = 212;
-        imageHeight = 212;
+        imageWidth = 248;
+        imageHeight = 228;
     }
 
-    private static Component label(String key, Object... args) {
+    private static MutableComponent label(String key, Object... args) {
         return Component.translatable("gui.seedsnacks.popcorn_machine." + key, args);
     }
 
@@ -53,21 +61,27 @@ final class PopcornMachineScreen extends AbstractContainerScreen<PopcornMachineM
         graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight);
         for (int i = 0; i < OUTPUT; i++) {
             Slot slot = menu.getSlot(i);
+            int x = leftPos + slot.x;
+            int y = topPos + slot.y;
+            int used = menu.usedIngredient(i);
             if (!slot.hasItem()) {
-                graphics.blit(BACKGROUND, leftPos + slot.x, topPos + slot.y, i * 16, 212, 16, 16);
+                // 空的配料槽显示通用加号，已投料的格子保留本锅配料的缩影。
+                int icon = used > 0 ? 64 + used * 16 : i == FUEL ? 48 : Math.min(i, FIRST_INGREDIENT) * 16;
+                graphics.blit(BACKGROUND, x, y, icon, 228, 16, 16);
             }
-            if (i >= BUTTER && i <= SUGAR && menu.batchMask() >= 0
-                    && (menu.batchMask() & (1 << (i - BUTTER))) != 0) {
-                graphics.fill(leftPos + slot.x + 3, topPos + 56, leftPos + slot.x + 13, topPos + 58, 0xFF43845C);
+            if (used > 0) {
+                graphics.blit(BACKGROUND, x, y + 18, 80 + (used - 1) * 16, 245, 16, 5);
             }
         }
-        int fill = (16 * menu.fuelPercent() + 99) / 100;
-        if (fill > 0) {
-            graphics.blit(BACKGROUND, leftPos + 85, topPos + 98 - fill, 96, 228 - fill, 10, fill);
+        Slot target = menu.getSlot(OUTPUT + menu.previewMask());
+        graphics.blit(BACKGROUND, leftPos + target.x - 2, topPos + target.y - 2, 128, 228, 20, 20);
+        int fire = (16 * menu.fuelPercent() + 99) / 100;
+        if (fire > 0) {
+            graphics.blit(BACKGROUND, leftPos + 48, topPos + 96 - fire, 64, 244 - fire, 12, fire);
         }
-        int progress = menu.progress() * 76 / COOK_TICKS;
+        int progress = menu.progress() * 100 / COOK_TICKS;
         if (progress > 0) {
-            graphics.blit(BACKGROUND, leftPos + 122, topPos + 95, 0, 228, progress, 5);
+            graphics.blit(BACKGROUND, leftPos + 14, topPos + 105, 0, 251, progress, 5);
         }
     }
 
@@ -83,15 +97,54 @@ final class PopcornMachineScreen extends AbstractContainerScreen<PopcornMachineM
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        centered(graphics, title, 57, 7, 88, 0xFFFFF1BB);
-        centered(graphics, status(), 159, 7, 90, 0xFFFFDE99);
-        centered(graphics, label("corn"), 22, 26, 29, INK);
-        centered(graphics, label("flavour"), 72, 26, 60, INK);
-        centered(graphics, label("paper"), 22, 70, 29, INK);
-        centered(graphics, label("fuel"), 72, 70, 48, INK);
-        centered(graphics, label("output"), 160, 26, 80, INK);
-        centered(graphics, SeedSnacks.popcorn(menu.previewMask()).getDescription(), 160, 82, 86, INK);
-        graphics.drawString(font, playerInventoryTitle, 25, 115, INK, false);
+        centered(graphics, title, 64, 7, 92, CREAM);
+        centered(graphics, status(), 186, 7, 104, GOLD);
+        centered(graphics, label("corn"), 26, 27, 31, INK);
+        centered(graphics, label("flavour"), 70, 27, 44, INK);
+        centered(graphics, label("paper"), 26, 68, 31, INK);
+        centered(graphics, label("fuel"), 84, 68, 60, INK);
+        centered(graphics, Component.literal(menu.fuelPercent() + "%"), 101, 85, 28, INK);
+        centered(graphics, label("output"), 189, 26, 68, INK);
+
+        int preview = menu.previewMask();
+        graphics.renderFakeItem(SeedSnacks.popcorn(preview).getDefaultInstance(), 11, 122);
+        centered(graphics, SeedSnacks.popcorn(preview).getDescription(), 85, 126, 110, CREAM);
+        var bonuses = PopcornFlavor.at(preview).bonuses();
+        int x = 193 - bonuses.size() * 12;
+        for (var bonus : bonuses) {
+            var icon = minecraft.getMobEffectTextures().get(bonus.effect());
+            graphics.blit(BACKGROUND, x - 1, 122, 149, 228, 16, 16);
+            graphics.blit(x, 123, 0, 14, 14, icon);
+            graphics.drawString(font, "I".repeat(bonus.level()), x + 15, 126, GOLD, false);
+            x += 24;
+        }
+    }
+
+    private List<Component> inputHints(int index) {
+        if (index < FIRST_INGREDIENT || index > LAST_INGREDIENT) {
+            return List.of(label("slot_" + index, menu.fuelPercent()).withStyle(ChatFormatting.GOLD));
+        }
+        if (menu.isUsed(index)) {
+            Component ingredient = switch (menu.usedIngredient(index)) {
+                case 1 -> Component.translatable("tooltip.seedsnacks.popcorn.butter");
+                case 2 -> Items.HONEY_BOTTLE.getDescription();
+                default -> Items.SUGAR.getDescription();
+            };
+            return List.of(label("used", ingredient).withStyle(ChatFormatting.GREEN),
+                    label("next").withStyle(ChatFormatting.GRAY));
+        }
+        return List.of(label("mix").withStyle(ChatFormatting.GOLD),
+                label("repeat").withStyle(ChatFormatting.GRAY));
+    }
+
+    @Override
+    protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+        List<Component> lines = super.getTooltipFromContainerItem(stack);
+        if (hoveredSlot != null && hoveredSlot.index < OUTPUT) {
+            lines = new ArrayList<>(lines);
+            lines.addAll(inputHints(hoveredSlot.index));
+        }
+        return lines;
     }
 
     @Override
@@ -101,17 +154,29 @@ final class PopcornMachineScreen extends AbstractContainerScreen<PopcornMachineM
         if (!menu.getCarried().isEmpty()) {
             return;
         }
-        if (hoveredSlot != null && !hoveredSlot.hasItem() && hoveredSlot.index < SIZE) {
+        if (hoveredSlot != null) {
             int index = hoveredSlot.index;
-            Component hint = index >= OUTPUT ? SeedSnacks.popcorn(index - OUTPUT).getDescription()
-                    : label("slot_" + index, menu.fuelPercent());
-            graphics.renderTooltip(font, hint, x, y);
-        } else if (isHovering(84, 80, 12, 20, x, y)) {
-            graphics.renderTooltip(font, label("slot_5", menu.fuelPercent()), x, y);
-        } else if (isHovering(116, 80, 88, 22, x, y)) {
-            graphics.renderTooltip(font, label("batch", SeedSnacks.popcorn(menu.previewMask()).getDescription()), x, y);
-        } else if (isHovering(42, 24, 60, 11, x, y)) {
-            graphics.renderTooltip(font, label("mix"), x, y);
+            if (!hoveredSlot.hasItem() && index < SIZE) {
+                if (index < OUTPUT) {
+                    graphics.renderComponentTooltip(font, inputHints(index), x, y);
+                } else {
+                    graphics.renderTooltip(font, SeedSnacks.popcorn(index - OUTPUT).getDefaultInstance(), x, y);
+                }
+            }
+        } else if (isHovering(8, 121, 232, 18, x, y)) {
+            graphics.renderTooltip(font, SeedSnacks.popcorn(menu.previewMask()).getDefaultInstance(), x, y);
+        } else if (isHovering(47, 78, 70, 20, x, y)) {
+            graphics.renderComponentTooltip(font, inputHints(FUEL), x, y);
+        } else if (isHovering(47, 25, 70, 11, x, y)) {
+            graphics.renderComponentTooltip(font, List.of(label("mix"), label("repeat")), x, y);
+        } else {
+            for (int i = FIRST_INGREDIENT; i <= LAST_INGREDIENT; i++) {
+                Slot slot = menu.getSlot(i);
+                if (menu.isUsed(i) && isHovering(slot.x, slot.y + 18, 16, 5, x, y)) {
+                    graphics.renderComponentTooltip(font, inputHints(i), x, y);
+                    break;
+                }
+            }
         }
     }
 }
